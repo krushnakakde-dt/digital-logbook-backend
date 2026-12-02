@@ -185,7 +185,7 @@ func (s *Service) compliance(ctx context.Context, f Filter, rep *Report) error {
 	}
 	rep.Title = "Compliance: expected and filled logsheets"
 	rep.Columns = []Column{{"logsheet", "Logsheet", false}, {"name", "Name", false}, {"expected", "Expected", true},
-		{"filled", "Filled", true}, {"missing", "Missing", true}, {"rate", "Filled %", true}, {"avg_delay_min", "Avg minutes after shift end", true}}
+		{"filled", "Filled", true}, {"missing", "Missing", true}, {"rate", "Filled %", true}, {"avg_delay_min", "Avg minutes after shift end (minus = early)", true}}
 	rep.Chart = &Chart{Kind: "bar", X: "logsheet", Y: []string{"expected", "filled"}}
 	if f.From > f.To {
 		return nil
