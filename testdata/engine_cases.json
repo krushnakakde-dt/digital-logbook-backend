@@ -1,0 +1,176 @@
+{
+  "about": "Shared engine cases. Run by backend/internal/engine (Go) and frontend/tests/engine.test.ts (TypeScript). Paths use dots; table rows use the row index, matrix rows use the row key.",
+  "formulas": [
+    { "formula": "a + b", "env": { "a": 2, "b": 3 }, "result": 5 },
+    { "formula": "a + b", "env": { "a": "2.5", "b": 1 }, "result": 3.5 },
+    { "formula": "a * (b - 1) / 2", "env": { "a": 4, "b": 3 }, "result": 4 },
+    { "formula": "-a + 10", "env": { "a": 4 }, "result": 6 },
+    { "formula": "a + b", "env": { "a": 1 }, "result": null },
+    { "formula": "a / b", "env": { "a": 1, "b": 0 }, "result": null },
+    { "formula": "0.1 + 0.2", "env": {}, "result": 0.3 },
+    { "formula": "duration(from, to)", "env": { "from": "06:00", "to": "14:30" }, "result": 8.5 },
+    { "formula": "duration(from, to)", "env": { "from": "22:00", "to": "06:00" }, "result": 8 },
+    { "formula": "duration(from, to)", "env": { "from": "10:15", "to": "10:15" }, "result": 0 },
+    { "formula": "duration(from, to)", "env": { "from": "25:00", "to": "06:00" }, "result": null },
+    { "formula": "duration(from, to)", "env": { "from": "06:00" }, "result": null },
+    { "formula": "round(a / 3, 2)", "env": { "a": 10 }, "result": 3.33 },
+    { "formula": "min(a, b, 7)", "env": { "a": 9, "b": 8 }, "result": 7 },
+    { "formula": "max(a, b)", "env": { "a": 9, "b": 8 }, "result": 9 },
+    { "formula": "abs(a - b)", "env": { "a": 3, "b": 8 }, "result": 5 },
+    { "formula": "a > b", "error": true },
+    { "formula": "a ? b : c", "error": true },
+    { "formula": "foo(a)", "error": true },
+    { "formula": "duration(a)", "error": true },
+    { "formula": "a +", "error": true },
+    { "formula": "\"text\"", "error": true }
+  ],
+  "cases": [
+    {
+      "name": "header: app values and formula",
+      "schema": { "forms": [ { "code": "F01", "name": "Common", "layout": "header", "fields": [
+        { "key": "machine", "label": "Machine", "type": "lookup", "part": "header", "master_ref": "machines", "auto_fill": "machine" },
+        { "key": "date", "label": "Date", "type": "date", "part": "header", "auto_fill": "date" },
+        { "key": "shift", "label": "Shift", "type": "lookup", "part": "header", "master_ref": "shifts", "auto_fill": "shift" },
+        { "key": "operator", "label": "Operator", "type": "text", "part": "header", "auto_fill": "operator" },
+        { "key": "start", "label": "Start", "type": "time", "part": "header", "required": true },
+        { "key": "stop", "label": "Stop", "type": "time", "part": "header", "required": true },
+        { "key": "hours", "label": "Hours", "type": "duration", "part": "header", "formula": "duration(start, stop)", "max": 8 }
+      ] } ] },
+      "context": { "date": "2026-12-02", "machine": "RBD-1", "shift": "3", "operator": "Test Operator 01" },
+      "mode": "submit",
+      "data": { "F01": { "start": "22:00", "stop": "06:00", "machine": "hacked" } },
+      "expect": {
+        "values": { "F01.machine": "RBD-1", "F01.date": "2026-12-02", "F01.shift": "3", "F01.operator": "Test Operator 01", "F01.hours": 8 },
+        "issues": []
+      }
+    },
+    {
+      "name": "header: required only on submit, ranges always",
+      "schema": { "forms": [ { "code": "F02", "name": "Production", "layout": "header", "fields": [
+        { "key": "speed", "label": "Line speed", "type": "number", "part": "header", "required": true, "min": 0, "max": 30 },
+        { "key": "fat", "label": "Fat content", "type": "number", "part": "header", "min": 0, "max": 100 },
+        { "key": "temper", "label": "Cu hard / annealed", "type": "dropdown", "part": "header", "options": ["Hard", "Annealed"] },
+        { "key": "surface", "label": "Surface", "type": "ok_notok", "part": "header" },
+        { "key": "coil", "label": "Coil no", "type": "alnum", "part": "header" },
+        { "key": "remarks", "label": "Remarks", "type": "text", "part": "header" }
+      ] } ] },
+      "context": {},
+      "mode": "draft",
+      "data": { "F02": { "fat": "120", "temper": "Soft", "surface": "BAD", "coil": "C-12/A", "remarks": "ok" } },
+      "expect": {
+        "values": { "F02.fat": 120 },
+        "issues": ["F02.fat", "F02.surface", "F02.temper"]
+      }
+    },
+    {
+      "name": "header: same data on submit also needs required fields",
+      "schema": { "forms": [ { "code": "F02", "name": "Production", "layout": "header", "fields": [
+        { "key": "speed", "label": "Line speed", "type": "number", "part": "header", "required": true, "min": 0, "max": 30 },
+        { "key": "fat", "label": "Fat content", "type": "number", "part": "header", "min": 0, "max": 100 }
+      ] } ] },
+      "context": {},
+      "mode": "submit",
+      "data": { "F02": { "speed": "abc", "fat": 5 } },
+      "expect": { "values": { "F02.speed": "abc" }, "issues": ["F02.speed"] }
+    },
+    {
+      "name": "table: auto number, row formula, totals, empty rows skipped",
+      "schema": { "forms": [ { "code": "F04", "name": "Production summary", "layout": "header_table", "min_rows": 2, "fields": [
+        { "key": "rate", "label": "Rate", "type": "number", "part": "header" },
+        { "key": "sr", "label": "Sr", "type": "auto_number", "part": "table" },
+        { "key": "size", "label": "Size", "type": "number", "part": "table", "required": true },
+        { "key": "hrs", "label": "Hours", "type": "number", "part": "table", "show_total": true },
+        { "key": "qty", "label": "Qty kg", "type": "calc", "part": "table", "formula": "hrs * rate", "show_total": true }
+      ] } ] },
+      "context": {},
+      "mode": "submit",
+      "data": { "F04": { "header": { "rate": 100 }, "rows": [
+        { "size": 1.2, "hrs": "2.5" },
+        {},
+        { "hrs": 1 }
+      ] } },
+      "expect": {
+        "values": {
+          "F04.rows.0.sr": 1, "F04.rows.1.sr": 2, "F04.rows.2.sr": 3,
+          "F04.rows.0.qty": 250, "F04.rows.2.qty": 100,
+          "F04.totals.hrs": 3.5, "F04.totals.qty": 350
+        },
+        "issues": ["F04.rows.2.size"]
+      }
+    },
+    {
+      "name": "matrix: downtime hours with totals, unknown rows dropped",
+      "schema": { "forms": [ { "code": "F03", "name": "Breakdown / idle time", "layout": "matrix",
+        "matrix_rows": [ { "key": "NO_PLAN", "label": "No Plan" }, { "key": "NO_POWER", "label": "No Power" }, { "key": "OTHERS", "label": "Others" } ],
+        "fields": [
+          { "key": "from", "label": "From", "type": "time", "part": "matrix", "required": true },
+          { "key": "to", "label": "To", "type": "time", "part": "matrix", "required": true },
+          { "key": "hrs", "label": "Hours", "type": "duration", "part": "matrix", "formula": "duration(from, to)", "show_total": true },
+          { "key": "slip", "label": "Maint. slip no", "type": "alnum", "part": "matrix" }
+        ] } ] },
+      "context": {},
+      "mode": "submit",
+      "data": { "F03": { "rows": {
+        "NO_PLAN": { "from": "06:00", "to": "07:30" },
+        "NO_POWER": { "from": "23:00", "to": "01:00" },
+        "OTHERS": { "slip": "M-9" },
+        "HACK": { "from": "01:00", "to": "02:00" }
+      } } },
+      "expect": {
+        "values": { "F03.rows.NO_PLAN.hrs": 1.5, "F03.rows.NO_POWER.hrs": 2, "F03.totals.hrs": 3.5, "F03.rows.HACK": null },
+        "issues": ["F03.rows.OTHERS.from", "F03.rows.OTHERS.to"]
+      }
+    },
+    {
+      "name": "lookup values checked against the lists in the context",
+      "schema": { "forms": [ { "code": "F01", "name": "Common", "layout": "header", "fields": [
+        { "key": "colour", "label": "Colour", "type": "lookup", "part": "header", "master_ref": "list:colour" },
+        { "key": "reason", "label": "Reason", "type": "lookup", "part": "header", "master_ref": "list:scrap_reason" },
+        { "key": "ok", "label": "Done", "type": "yes_no", "part": "header" },
+        { "key": "day", "label": "Day", "type": "date", "part": "header" }
+      ] } ] },
+      "context": { "lookups": { "list:colour": ["RED", "BLACK"] } },
+      "mode": "submit",
+      "data": { "F01": { "colour": "PINK", "reason": "ANY", "ok": "YES", "day": "2026-02-30" } },
+      "expect": { "values": {}, "issues": ["F01.colour", "F01.day"] }
+    }
+  ],
+  "schema_checks": [
+    {
+      "name": "a good schema has no issues",
+      "lists": ["colour"],
+      "schema": { "forms": [
+        { "code": "F01", "name": "Common", "layout": "header", "fields": [
+          { "key": "machine", "label": "Machine", "type": "lookup", "part": "header", "master_ref": "machines", "auto_fill": "machine" },
+          { "key": "colour", "label": "Colour", "type": "lookup", "part": "header", "master_ref": "list:colour" }
+        ] },
+        { "code": "F03", "name": "Idle", "layout": "matrix", "matrix_rows": [ { "key": "NO_PLAN", "label": "No Plan" } ], "fields": [
+          { "key": "from", "label": "From", "type": "time", "part": "matrix" },
+          { "key": "to", "label": "To", "type": "time", "part": "matrix" },
+          { "key": "hrs", "label": "Hours", "type": "duration", "part": "matrix", "formula": "duration(from, to)", "show_total": true }
+        ] }
+      ] },
+      "issues": []
+    },
+    {
+      "name": "every publish check",
+      "lists": ["colour"],
+      "schema": { "forms": [
+        { "code": "F01", "name": "Empty form", "layout": "header", "fields": [] },
+        { "code": "F02", "name": "Bad fields", "layout": "header", "fields": [
+          { "key": "a", "label": "A", "type": "number", "part": "header", "min": 10, "max": 5 },
+          { "key": "a", "label": "A again", "type": "text", "part": "header" },
+          { "key": "Bad Key", "label": "Bad", "type": "text", "part": "header" },
+          { "key": "pick", "label": "Pick", "type": "dropdown", "part": "header", "options": [] },
+          { "key": "look", "label": "Look", "type": "lookup", "part": "header", "master_ref": "list:nope" },
+          { "key": "calc", "label": "Calc", "type": "calc", "part": "header", "formula": "a + ghost" },
+          { "key": "col", "label": "Col", "type": "number", "part": "table" }
+        ] },
+        { "code": "F03", "name": "Matrix without rows", "layout": "matrix", "matrix_rows": [], "fields": [
+          { "key": "from", "label": "From", "type": "time", "part": "matrix" }
+        ] }
+      ] },
+      "issues": ["F01", "F02.Bad Key", "F02.a", "F02.a", "F02.calc", "F02.col", "F02.look", "F02.pick", "F03"]
+    }
+  ]
+}

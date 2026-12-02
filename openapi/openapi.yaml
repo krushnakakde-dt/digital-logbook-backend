@@ -1,0 +1,1048 @@
+openapi: 3.0.3
+info:
+  title: Logsheet API
+  version: 0.4.0
+  description: |
+    JSON API for the Logsheet app.
+    The session is an HttpOnly cookie (`ls_session`) set by POST /api/auth/login.
+    Every POST, PUT, PATCH and DELETE must send the header `X-Requested-With` (any value).
+    Errors always have the body `Error`. Field problems come back as HTTP 422 with `errors`.
+servers:
+  - url: /
+paths:
+  /api/health:
+    get:
+      operationId: health
+      tags: [system]
+      security: []
+      responses:
+        "200":
+          description: The server is up.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, example: ok }
+
+  /api/auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+      responses:
+        "200":
+          description: Logged in. The session cookie is set.
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "401": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+
+  /api/auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      responses:
+        "204": { description: Logged out. The cookie is cleared. }
+        "401": { $ref: "#/components/responses/Error" }
+
+  /api/auth/me:
+    get:
+      operationId: me
+      tags: [auth]
+      responses:
+        "200":
+          description: The logged-in user.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "401": { $ref: "#/components/responses/Error" }
+
+  /api/masters/plants:
+    get:
+      operationId: listPlants
+      tags: [masters]
+      parameters: [{ $ref: "#/components/parameters/PlantID" }, { $ref: "#/components/parameters/IncludeInactive" }]
+      responses:
+        "200": { description: Plants, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Plant" } } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+
+  /api/masters/machines:
+    get:
+      operationId: listMachines
+      tags: [masters]
+      description: Operators only get the machines they may fill.
+      parameters: [{ $ref: "#/components/parameters/PlantID" }, { $ref: "#/components/parameters/IncludeInactive" }]
+      responses:
+        "200": { description: Machines, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Machine" } } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+
+  /api/masters/employees:
+    get:
+      operationId: listEmployees
+      tags: [masters]
+      parameters: [{ $ref: "#/components/parameters/PlantID" }, { $ref: "#/components/parameters/IncludeInactive" }]
+      responses:
+        "200": { description: Employees, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Employee" } } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+
+  /api/masters/lists:
+    get:
+      operationId: listLists
+      tags: [masters]
+      responses:
+        "200": { description: Lists, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/MasterList" } } } } }
+        "401": { $ref: "#/components/responses/Error" }
+
+  /api/masters/lists/{code}/items:
+    get:
+      operationId: listItems
+      tags: [masters]
+      description: Values for one plant = the plant's own values plus the all-plant values.
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string } }
+        - { $ref: "#/components/parameters/PlantID" }
+        - { $ref: "#/components/parameters/IncludeInactive" }
+      responses:
+        "200": { description: Items, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/MasterItem" } } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/masters/shifts:
+    get:
+      operationId: listShifts
+      tags: [masters]
+      parameters: [{ $ref: "#/components/parameters/PlantID" }, { $ref: "#/components/parameters/IncludeInactive" }]
+      responses:
+        "200": { description: Shifts, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Shift" } } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+
+  /api/users:
+    get:
+      operationId: listUsers
+      tags: [users]
+      description: Admin only.
+      parameters:
+        - { name: q, in: query, schema: { type: string }, description: Search username, full name or employee code. }
+        - { $ref: "#/components/parameters/IncludeInactive" }
+      responses:
+        "200": { description: Users, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/User" } } } } }
+        "403": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createUser
+      tags: [users]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/UserCreate" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
+        "403": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/users/{id}:
+    get:
+      operationId: getUser
+      tags: [users]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: User, content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+    put:
+      operationId: updateUser
+      tags: [users]
+      description: Deactivating a user or changing the role ends their sessions.
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/UserUpdate" } } } }
+      responses:
+        "200": { description: Saved, content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/users/{id}/password:
+    post:
+      operationId: resetUserPassword
+      tags: [users]
+      description: Sets a new password and ends the user's sessions.
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [password], properties: { password: { type: string, format: password } } }
+      responses:
+        "204": { description: Password changed. }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/defs/logsheets:
+    get:
+      operationId: listLogsheets
+      tags: [defs]
+      description: Admin only.
+      parameters:
+        - { $ref: "#/components/parameters/PlantID" }
+        - { name: q, in: query, schema: { type: string } }
+        - { $ref: "#/components/parameters/IncludeInactive" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Logsheet" } } } } }
+        "403": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createLogsheet
+      tags: [defs]
+      description: Creates the logsheet and its first draft (Rev 1).
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LogsheetInput" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/LogsheetDetail" } } } }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/defs/logsheets/{id}:
+    get:
+      operationId: getLogsheet
+      tags: [defs]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/LogsheetDetail" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+    put:
+      operationId: updateLogsheet
+      tags: [defs]
+      description: Code and plant do not change. Leave out `active` to keep it.
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LogsheetInput" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/LogsheetDetail" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/defs/logsheets/{id}/machines:
+    put:
+      operationId: setLogsheetMachines
+      tags: [defs]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [machine_ids], properties: { machine_ids: { type: array, items: { type: integer, format: int64 } } } } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/LogsheetDetail" } } } }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/defs/logsheets/{id}/versions:
+    post:
+      operationId: newRevision
+      tags: [defs]
+      description: Starts a new draft as a copy of a version. Refused (409) while a draft exists.
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [from_version_id], properties: { from_version_id: { type: integer, format: int64 } } } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Version" } } } }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /api/defs/versions/{id}:
+    get:
+      operationId: getVersion
+      tags: [defs]
+      description: A version with its forms, fields and lookup choices (designer + preview).
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/VersionDetail" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/defs/versions/{id}/check:
+    get:
+      operationId: checkVersion
+      tags: [defs]
+      description: Runs the publish checks without publishing.
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, required: [issues], properties: { issues: { type: array, items: { $ref: "#/components/schemas/Issue" } } } } } } }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/defs/versions/{id}/publish:
+    post:
+      operationId: publishVersion
+      tags: [defs]
+      description: Checks the draft and makes it live. Problems come back as 422; each error's field is a path like F02.weight.
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/VersionDetail" } } } }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/defs/versions/{id}/forms:
+    post:
+      operationId: createForm
+      tags: [defs]
+      description: Draft only. Leave out code to get the next F01, F02 …
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/FormInput" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/FormDef" } } } }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/defs/versions/{id}/form-order:
+    put:
+      operationId: reorderForms
+      tags: [defs]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [form_ids], properties: { form_ids: { type: array, items: { type: integer, format: int64 } } } } } } }
+      responses:
+        "204": { description: Saved. }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/defs/forms/{id}:
+    put:
+      operationId: updateForm
+      tags: [defs]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/FormInput" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/FormDef" } } } }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteForm
+      tags: [defs]
+      description: Draft only. Removes the form and its fields.
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: Removed. }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /api/defs/forms/{id}/fields:
+    post:
+      operationId: createField
+      tags: [defs]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/FieldInput" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/FieldDef" } } } }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/defs/forms/{id}/field-order:
+    put:
+      operationId: reorderFields
+      tags: [defs]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [field_ids], properties: { field_ids: { type: array, items: { type: integer, format: int64 } } } } } } }
+      responses:
+        "204": { description: Saved. }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/defs/fields/{id}:
+    put:
+      operationId: updateField
+      tags: [defs]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/FieldInput" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/FieldDef" } } } }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteField
+      tags: [defs]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: Removed. }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /api/fill/setup:
+    get:
+      operationId: fillSetup
+      tags: [fill]
+      description: The operator's machines, the plant's shifts and the shift running now (plant time zone).
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/FillSetup" } } } }
+        "403": { $ref: "#/components/responses/Error" }
+
+  /api/fill/today:
+    get:
+      operationId: fillToday
+      tags: [fill]
+      parameters:
+        - { name: machine_id, in: query, required: true, schema: { type: integer, format: int64 } }
+        - { name: shift_id, in: query, required: true, schema: { type: integer, format: int64 } }
+        - { name: date, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/TodayItem" } } } } }
+        "403": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/fill/history:
+    get:
+      operationId: fillHistory
+      tags: [fill]
+      parameters:
+        - { name: days, in: query, schema: { type: integer, default: 7 } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/HistoryItem" } } } } }
+
+  /api/entries/open:
+    post:
+      operationId: openEntry
+      tags: [entries]
+      description: Returns the live entry for logsheet + machine + date + shift, or creates a draft. Operators only.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/OpenEntryInput" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/EntryDetail" } } } }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/entries/{id}:
+    get:
+      operationId: getEntry
+      tags: [entries]
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/EntryDetail" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+    put:
+      operationId: saveEntry
+      tags: [entries]
+      description: Saves a draft. 409 if locked or if lock_version is old.
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/SaveEntryInput" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/SaveResult" } } } }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /api/entries/{id}/submit:
+    post:
+      operationId: submitEntry
+      tags: [entries]
+      description: Checks the password and every rule, then locks. Problems come back as 422 (field = path like F02.rows.0.weight, or password).
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/SubmitEntryInput" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/EntryDetail" } } } }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/entries:
+    get:
+      operationId: searchEntries
+      tags: [entries]
+      description: Admin only. Newest first.
+      parameters:
+        - { $ref: "#/components/parameters/PlantID" }
+        - { name: logsheet_id, in: query, schema: { type: integer, format: int64 } }
+        - { name: machine_id, in: query, schema: { type: integer, format: int64 } }
+        - { name: shift_id, in: query, schema: { type: integer, format: int64 } }
+        - { name: operator_id, in: query, schema: { type: integer, format: int64 }, description: Created or submitted by this user. }
+        - { name: status, in: query, schema: { type: string, enum: [draft, reopened, submitted, void] } }
+        - { name: date_from, in: query, schema: { type: string, format: date } }
+        - { name: date_to, in: query, schema: { type: string, format: date } }
+        - { name: limit, in: query, schema: { type: integer, default: 50, maximum: 200 } }
+        - { name: offset, in: query, schema: { type: integer, default: 0 } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/SearchResult" } } } }
+        "403": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/entries/{id}/log:
+    get:
+      operationId: entryLog
+      tags: [entries]
+      description: The change log of an entry, newest first.
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/LogItem" } } } } }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/entries/{id}/reopen:
+    post:
+      operationId: reopenEntry
+      tags: [entries]
+      description: Admin only. A submitted entry goes back to draft; the operator sees the reason.
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ReasonInput" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/EntryDetail" } } } }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/entries/{id}/void:
+    post:
+      operationId: voidEntry
+      tags: [entries]
+      description: Admin only. Marks a wrong entry void and frees its slot. Nothing is deleted.
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ReasonInput" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/EntryDetail" } } } }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/overview:
+    get:
+      operationId: overview
+      tags: [overview]
+      description: Admin only. Machine × shift grid for a plant and date, plus setup warnings.
+      parameters:
+        - { name: plant_id, in: query, required: true, schema: { type: integer, format: int64 } }
+        - { name: date, in: query, schema: { type: string, format: date }, description: Default today (plant time zone). }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Overview" } } } }
+        "404": { $ref: "#/components/responses/Error" }
+
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: ls_session
+  parameters:
+    ID:
+      { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+    PlantID:
+      { name: plant_id, in: query, schema: { type: integer, format: int64 } }
+    IncludeInactive:
+      { name: include_inactive, in: query, schema: { type: boolean }, description: "true = also inactive rows" }
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Error:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+        errors:
+          type: array
+          items: { $ref: "#/components/schemas/FieldError" }
+    FieldError:
+      type: object
+      required: [field, message]
+      properties:
+        field: { type: string }
+        message: { type: string }
+    Role:
+      type: string
+      enum: [admin, operator]
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string }
+        password: { type: string, format: password }
+    Me:
+      type: object
+      required: [id, username, full_name, role, plant_id, employee_id, time_zone]
+      properties:
+        id: { type: integer, format: int64 }
+        username: { type: string }
+        full_name: { type: string }
+        role: { $ref: "#/components/schemas/Role" }
+        plant_id: { type: integer, format: int64, nullable: true }
+        employee_id: { type: integer, format: int64, nullable: true }
+        time_zone:
+          type: string
+          description: Plant time zone. Show all dates and times in this zone.
+          example: Asia/Kolkata
+    Plant:
+      type: object
+      required: [id, code, name, active]
+      properties:
+        id: { type: integer, format: int64 }
+        code: { type: string }
+        name: { type: string }
+        active: { type: boolean }
+    Machine:
+      type: object
+      required: [id, plant_id, code, name, process, make, active]
+      properties:
+        id: { type: integer, format: int64 }
+        plant_id: { type: integer, format: int64 }
+        code: { type: string }
+        name: { type: string }
+        process: { type: string }
+        make: { type: string }
+        active: { type: boolean }
+    Employee:
+      type: object
+      required: [id, plant_id, code, name, designation, active]
+      properties:
+        id: { type: integer, format: int64 }
+        plant_id: { type: integer, format: int64 }
+        code: { type: string }
+        name: { type: string }
+        designation: { type: string }
+        active: { type: boolean }
+    MasterList:
+      type: object
+      required: [id, code, name, description, active, item_count]
+      properties:
+        id: { type: integer, format: int64 }
+        code: { type: string }
+        name: { type: string }
+        description: { type: string }
+        active: { type: boolean }
+        item_count: { type: integer }
+    MasterItem:
+      type: object
+      required: [id, plant_id, code, label, sort_order, active]
+      properties:
+        id: { type: integer, format: int64 }
+        plant_id: { type: integer, format: int64, nullable: true }
+        code: { type: string }
+        label: { type: string }
+        sort_order: { type: integer }
+        active: { type: boolean }
+    Shift:
+      type: object
+      required: [id, plant_id, code, name, start_time, end_time, sort_order, active]
+      properties:
+        id: { type: integer, format: int64 }
+        plant_id: { type: integer, format: int64 }
+        code: { type: string }
+        name: { type: string }
+        start_time: { type: string, example: "06:00", description: HH:MM in the plant time zone }
+        end_time: { type: string, example: "14:00", description: HH:MM. Earlier than start = crosses midnight. }
+        sort_order: { type: integer }
+        active: { type: boolean }
+    User:
+      type: object
+      required: [id, username, full_name, role, plant_id, plant_code, employee_id, employee_code, employee_name, machine_ids, active, last_login_at, created_at]
+      properties:
+        id: { type: integer, format: int64 }
+        username: { type: string }
+        full_name: { type: string }
+        role: { $ref: "#/components/schemas/Role" }
+        plant_id: { type: integer, format: int64, nullable: true }
+        plant_code: { type: string, nullable: true }
+        employee_id: { type: integer, format: int64, nullable: true }
+        employee_code: { type: string, nullable: true }
+        employee_name: { type: string, nullable: true }
+        machine_ids:
+          type: array
+          items: { type: integer, format: int64 }
+          description: Allowed machines. Empty = all machines of the plant.
+        active: { type: boolean }
+        last_login_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+    UserCreate:
+      type: object
+      required: [username, full_name, role, plant_id, employee_id, machine_ids, password]
+      properties:
+        username: { type: string }
+        full_name: { type: string }
+        role: { $ref: "#/components/schemas/Role" }
+        plant_id: { type: integer, format: int64, nullable: true }
+        employee_id: { type: integer, format: int64, nullable: true }
+        machine_ids: { type: array, items: { type: integer, format: int64 } }
+        password: { type: string, format: password }
+    UserUpdate:
+      type: object
+      required: [full_name, role, plant_id, employee_id, machine_ids, active]
+      properties:
+        full_name: { type: string }
+        role: { $ref: "#/components/schemas/Role" }
+        plant_id: { type: integer, format: int64, nullable: true }
+        employee_id: { type: integer, format: int64, nullable: true }
+        machine_ids: { type: array, items: { type: integer, format: int64 } }
+        active: { type: boolean }
+    Data:
+      type: object
+      description: Entry data grouped by form code. See backend/internal/engine/doc.go.
+      additionalProperties: { type: object, additionalProperties: true }
+    Option:
+      type: object
+      required: [code, label]
+      properties:
+        code: { type: string }
+        label: { type: string }
+    Lookups:
+      type: object
+      description: Choices per master_ref (machines, shifts, employees, list:<code>).
+      additionalProperties: { type: array, items: { $ref: "#/components/schemas/Option" } }
+    Issue:
+      type: object
+      required: [path, form, field, message]
+      properties:
+        path: { type: string, example: F02.rows.0.weight }
+        form: { type: string }
+        field: { type: string }
+        row: { type: string }
+        message: { type: string }
+    Layout:
+      type: string
+      enum: [header, table, matrix, header_table, matrix_header]
+    FieldType:
+      type: string
+      enum: [number, calc, text, alnum, date, time, duration, dropdown, lookup, ok_notok, yes_no, auto_number, signature]
+    Part:
+      type: string
+      enum: [header, table, matrix]
+    AutoFill:
+      type: string
+      enum: ["", machine, shift, date, operator]
+    MatrixRow:
+      type: object
+      required: [key, label]
+      properties:
+        key: { type: string }
+        label: { type: string }
+    FieldInput:
+      type: object
+      required: [key, label, type]
+      properties:
+        key: { type: string, description: "Stable, unique in the form. Small letters, digits, _." }
+        label: { type: string }
+        type: { $ref: "#/components/schemas/FieldType" }
+        part: { $ref: "#/components/schemas/Part" }
+        section: { type: string }
+        unit: { type: string }
+        required: { type: boolean }
+        min: { type: number, nullable: true }
+        max: { type: number, nullable: true }
+        options: { type: array, items: { type: string } }
+        master_ref: { type: string, description: "lookup: machines | shifts | employees | list:<code>" }
+        default_value: { type: string }
+        formula: { type: string, example: "duration(from, to)" }
+        auto_fill: { $ref: "#/components/schemas/AutoFill" }
+        read_only: { type: boolean }
+        show_total: { type: boolean }
+        report_tag: { type: string }
+    FieldDef:
+      type: object
+      required: [id, form_id, sort_order, key, label, type, part, section, unit, required, min, max, options, master_ref, default_value, formula, auto_fill, read_only, show_total, report_tag]
+      properties:
+        id: { type: integer, format: int64 }
+        form_id: { type: integer, format: int64 }
+        sort_order: { type: integer }
+        key: { type: string }
+        label: { type: string }
+        type: { $ref: "#/components/schemas/FieldType" }
+        part: { $ref: "#/components/schemas/Part" }
+        section: { type: string }
+        unit: { type: string }
+        required: { type: boolean }
+        min: { type: number, nullable: true }
+        max: { type: number, nullable: true }
+        options: { type: array, items: { type: string } }
+        master_ref: { type: string }
+        default_value: { type: string }
+        formula: { type: string }
+        auto_fill: { $ref: "#/components/schemas/AutoFill" }
+        read_only: { type: boolean }
+        show_total: { type: boolean }
+        report_tag: { type: string }
+    FormInput:
+      type: object
+      required: [name, layout]
+      properties:
+        code: { type: string }
+        name: { type: string }
+        layout: { $ref: "#/components/schemas/Layout" }
+        matrix_rows: { type: array, items: { $ref: "#/components/schemas/MatrixRow" } }
+        min_rows: { type: integer }
+    FormDef:
+      type: object
+      required: [id, version_id, code, name, layout, sort_order, matrix_rows, min_rows, fields]
+      properties:
+        id: { type: integer, format: int64 }
+        version_id: { type: integer, format: int64 }
+        code: { type: string }
+        name: { type: string }
+        layout: { $ref: "#/components/schemas/Layout" }
+        sort_order: { type: integer }
+        matrix_rows: { type: array, items: { $ref: "#/components/schemas/MatrixRow" } }
+        min_rows: { type: integer }
+        fields: { type: array, items: { $ref: "#/components/schemas/FieldDef" } }
+    LogsheetInput:
+      type: object
+      required: [name]
+      properties:
+        code: { type: string, description: Create only. }
+        name: { type: string }
+        plant_id: { type: integer, format: int64, description: Create only. }
+        process: { type: string }
+        doc_no: { type: string }
+        frequency: { type: string, enum: [shift, day] }
+        active: { type: boolean, nullable: true }
+    Logsheet:
+      type: object
+      required: [id, code, name, plant_id, plant_code, process, doc_no, frequency, active, live_rev, live_version_id, draft_rev, draft_version_id, machine_count, created_at, updated_at]
+      properties:
+        id: { type: integer, format: int64 }
+        code: { type: string }
+        name: { type: string }
+        plant_id: { type: integer, format: int64 }
+        plant_code: { type: string }
+        process: { type: string }
+        doc_no: { type: string }
+        frequency: { type: string, enum: [shift, day] }
+        active: { type: boolean }
+        live_rev: { type: integer, nullable: true }
+        live_version_id: { type: integer, format: int64, nullable: true }
+        draft_rev: { type: integer, nullable: true }
+        draft_version_id: { type: integer, format: int64, nullable: true }
+        machine_count: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    Version:
+      type: object
+      required: [id, logsheet_id, rev, status, based_on_rev, created_at, published_at, form_count, field_count]
+      properties:
+        id: { type: integer, format: int64 }
+        logsheet_id: { type: integer, format: int64 }
+        rev: { type: integer }
+        status: { type: string, enum: [draft, published, retired] }
+        based_on_rev: { type: integer, nullable: true }
+        created_at: { type: string, format: date-time }
+        published_at: { type: string, format: date-time, nullable: true }
+        form_count: { type: integer }
+        field_count: { type: integer }
+    LogsheetDetail:
+      allOf:
+        - { $ref: "#/components/schemas/Logsheet" }
+        - type: object
+          required: [versions, machine_ids]
+          properties:
+            versions: { type: array, items: { $ref: "#/components/schemas/Version" } }
+            machine_ids: { type: array, items: { type: integer, format: int64 } }
+    VersionDetail:
+      allOf:
+        - { $ref: "#/components/schemas/Version" }
+        - type: object
+          required: [logsheet, forms, lookups]
+          properties:
+            logsheet: { $ref: "#/components/schemas/Logsheet" }
+            forms: { type: array, items: { $ref: "#/components/schemas/FormDef" } }
+            lookups: { $ref: "#/components/schemas/Lookups" }
+    CurrentShift:
+      type: object
+      required: [shift_id, date, today]
+      properties:
+        shift_id: { type: integer, format: int64, nullable: true }
+        date: { type: string, format: date, description: Shift date of the shift running now. }
+        today: { type: string, format: date }
+    FillSetup:
+      type: object
+      required: [machines, shifts, current]
+      properties:
+        machines: { type: array, items: { $ref: "#/components/schemas/Machine" } }
+        shifts: { type: array, items: { $ref: "#/components/schemas/Shift" } }
+        current: { $ref: "#/components/schemas/CurrentShift" }
+    TodayItem:
+      type: object
+      required: [logsheet_id, code, name, rev, entry_id, status, reopen_reason, updated_at]
+      properties:
+        logsheet_id: { type: integer, format: int64 }
+        code: { type: string }
+        name: { type: string }
+        rev: { type: integer }
+        entry_id: { type: integer, format: int64, nullable: true }
+        status: { type: string, enum: [todo, draft, reopened, submitted] }
+        reopen_reason: { type: string }
+        updated_at: { type: string, format: date-time, nullable: true }
+    EngineContext:
+      type: object
+      properties:
+        date: { type: string }
+        machine: { type: string }
+        shift: { type: string }
+        operator: { type: string }
+        lookups: { type: object, additionalProperties: { type: array, items: { type: string } } }
+    Entry:
+      type: object
+      required: [id, logsheet_id, logsheet_code, logsheet_name, version_id, rev, plant_id, machine_id, machine_code, machine_name, shift_id, shift_code, shift_name, entry_date, status, data, lock_version, created_by, created_by_name, created_at, updated_at, submitted_by, submitted_by_name, submitted_at, reopen_reason, void_reason]
+      properties:
+        id: { type: integer, format: int64 }
+        logsheet_id: { type: integer, format: int64 }
+        logsheet_code: { type: string }
+        logsheet_name: { type: string }
+        version_id: { type: integer, format: int64 }
+        rev: { type: integer }
+        plant_id: { type: integer, format: int64 }
+        machine_id: { type: integer, format: int64 }
+        machine_code: { type: string }
+        machine_name: { type: string }
+        shift_id: { type: integer, format: int64 }
+        shift_code: { type: string }
+        shift_name: { type: string }
+        entry_date: { type: string, format: date }
+        status: { type: string, enum: [draft, submitted, void] }
+        data: { $ref: "#/components/schemas/Data" }
+        lock_version: { type: integer }
+        created_by: { type: integer, format: int64 }
+        created_by_name: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        submitted_by: { type: integer, format: int64, nullable: true }
+        submitted_by_name: { type: string, nullable: true }
+        submitted_at: { type: string, format: date-time, nullable: true }
+        reopen_reason: { type: string }
+        void_reason: { type: string }
+    EntryDetail:
+      allOf:
+        - { $ref: "#/components/schemas/Entry" }
+        - type: object
+          required: [forms, lookups, context, issues]
+          properties:
+            forms: { type: array, items: { $ref: "#/components/schemas/FormDef" } }
+            lookups: { $ref: "#/components/schemas/Lookups" }
+            context: { $ref: "#/components/schemas/EngineContext" }
+            issues: { type: array, items: { $ref: "#/components/schemas/Issue" } }
+    OpenEntryInput:
+      type: object
+      required: [logsheet_id, machine_id, shift_id, date]
+      properties:
+        logsheet_id: { type: integer, format: int64 }
+        machine_id: { type: integer, format: int64 }
+        shift_id: { type: integer, format: int64 }
+        date: { type: string, format: date }
+    SaveEntryInput:
+      type: object
+      required: [data, lock_version]
+      properties:
+        data: { $ref: "#/components/schemas/Data" }
+        lock_version: { type: integer }
+    SubmitEntryInput:
+      type: object
+      required: [data, lock_version, password]
+      properties:
+        data: { $ref: "#/components/schemas/Data" }
+        lock_version: { type: integer }
+        password: { type: string, format: password }
+    SaveResult:
+      type: object
+      required: [data, lock_version, issues, updated_at]
+      properties:
+        data: { $ref: "#/components/schemas/Data" }
+        lock_version: { type: integer }
+        issues: { type: array, items: { $ref: "#/components/schemas/Issue" } }
+        updated_at: { type: string, format: date-time }
+    HistoryItem:
+      type: object
+      required: [id, logsheet_code, logsheet_name, rev, machine_code, shift_code, entry_date, status, updated_at, submitted_at]
+      properties:
+        id: { type: integer, format: int64 }
+        logsheet_code: { type: string }
+        logsheet_name: { type: string }
+        rev: { type: integer }
+        machine_code: { type: string }
+        shift_code: { type: string }
+        entry_date: { type: string, format: date }
+        status: { type: string }
+        updated_at: { type: string, format: date-time }
+        submitted_at: { type: string, format: date-time, nullable: true }
+    ReasonInput:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string }
+    SearchRow:
+      type: object
+      required: [id, logsheet_id, logsheet_code, logsheet_name, rev, plant_code, machine_code, shift_code, entry_date, status, created_by_name, submitted_by_name, submitted_at, updated_at]
+      properties:
+        id: { type: integer, format: int64 }
+        logsheet_id: { type: integer, format: int64 }
+        logsheet_code: { type: string }
+        logsheet_name: { type: string }
+        rev: { type: integer }
+        plant_code: { type: string }
+        machine_code: { type: string }
+        shift_code: { type: string }
+        entry_date: { type: string, format: date }
+        status: { type: string, enum: [draft, reopened, submitted, void] }
+        created_by_name: { type: string }
+        submitted_by_name: { type: string, nullable: true }
+        submitted_at: { type: string, format: date-time, nullable: true }
+        updated_at: { type: string, format: date-time }
+    SearchResult:
+      type: object
+      required: [rows, total]
+      properties:
+        rows: { type: array, items: { $ref: "#/components/schemas/SearchRow" } }
+        total: { type: integer }
+    Change:
+      type: object
+      required: [path]
+      properties:
+        path: { type: string }
+        old: {}
+        new: {}
+    LogItem:
+      type: object
+      required: [id, action, user_name, at, reason, changes]
+      properties:
+        id: { type: integer, format: int64 }
+        action: { type: string, enum: [create, save, submit, reopen, void] }
+        user_name: { type: string }
+        at: { type: string, format: date-time }
+        reason: { type: string }
+        changes: { type: array, items: { $ref: "#/components/schemas/Change" } }
+    OverviewShift:
+      type: object
+      required: [id, code, name, start_time, end_time, ended]
+      properties:
+        id: { type: integer, format: int64 }
+        code: { type: string }
+        name: { type: string }
+        start_time: { type: string }
+        end_time: { type: string }
+        ended: { type: boolean }
+    OverviewItem:
+      type: object
+      required: [logsheet_id, code, name, entry_id, status]
+      properties:
+        logsheet_id: { type: integer, format: int64 }
+        code: { type: string }
+        name: { type: string }
+        entry_id: { type: integer, format: int64, nullable: true }
+        status: { type: string, enum: [todo, draft, reopened, submitted, missing] }
+    OverviewCell:
+      type: object
+      required: [shift_id, items]
+      properties:
+        shift_id: { type: integer, format: int64 }
+        items: { type: array, items: { $ref: "#/components/schemas/OverviewItem" } }
+    OverviewRow:
+      type: object
+      required: [machine_id, code, name, process, cells]
+      properties:
+        machine_id: { type: integer, format: int64 }
+        code: { type: string }
+        name: { type: string }
+        process: { type: string }
+        cells: { type: array, items: { $ref: "#/components/schemas/OverviewCell" } }
+    Warning:
+      type: object
+      required: [kind, message]
+      properties:
+        kind: { type: string, enum: [machine_without_logsheet, logsheet_not_published, logsheet_without_machine] }
+        message: { type: string }
+        logsheet_id: { type: integer, format: int64 }
+        machine_id: { type: integer, format: int64 }
+    Overview:
+      type: object
+      required: [date, plant_id, shifts, rows, counts, warnings]
+      properties:
+        date: { type: string, format: date }
+        plant_id: { type: integer, format: int64 }
+        shifts: { type: array, items: { $ref: "#/components/schemas/OverviewShift" } }
+        rows: { type: array, items: { $ref: "#/components/schemas/OverviewRow" } }
+        counts: { type: object, additionalProperties: { type: integer } }
+        warnings: { type: array, items: { $ref: "#/components/schemas/Warning" } }
+security:
+  - session: []
