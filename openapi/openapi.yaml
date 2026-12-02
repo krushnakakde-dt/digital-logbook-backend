@@ -501,6 +501,76 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Overview" } } } }
         "404": { $ref: "#/components/responses/Error" }
 
+  /api/entries/{id}/export:
+    get:
+      operationId: exportEntry
+      tags: [entries]
+      description: One entry as an Excel file (a summary sheet and one sheet per form). Same access as viewing the entry.
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200":
+          description: The .xlsx file
+          content: { application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: { schema: { type: string, format: binary } } }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /api/import/preview:
+    post:
+      operationId: importPreview
+      tags: [import]
+      description: Admin only. Reads a Field Dictionary .xlsx and returns the check table. Nothing is saved.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/ImportUpload" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ImportPreview" } } } }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/import/apply:
+    post:
+      operationId: importApply
+      tags: [import]
+      description: >
+        Admin only. Creates draft logsheets, forms and fields from the good rows.
+        It never changes a published version or a form that is already in the draft.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/ImportUpload" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ImportResult" } } } }
+        "422": { $ref: "#/components/responses/Error" }
+
+  /api/reports/{name}:
+    get:
+      operationId: runReport
+      tags: [reports]
+      description: >
+        Admin only. A report as a table. Names: production, downtime, scrap, compliance, readings.
+        group_by: production = machine | process | shift | operator | size | day;
+        downtime = reason | machine | shift | day; scrap = type | machine | shift | day.
+        readings: without parameter, a summary; with parameter, the trend of that parameter.
+        With format=xlsx the same table comes as an Excel file.
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string, enum: [production, downtime, scrap, compliance, readings] } }
+        - { name: from, in: query, schema: { type: string, format: date }, description: Default 6 days before to. }
+        - { name: to, in: query, schema: { type: string, format: date }, description: Default today (plant time zone). }
+        - { $ref: "#/components/parameters/PlantID" }
+        - { name: machine_id, in: query, schema: { type: integer, format: int64 } }
+        - { name: group_by, in: query, schema: { type: string } }
+        - { name: parameter, in: query, schema: { type: string } }
+        - { name: format, in: query, schema: { type: string, enum: [json, xlsx] } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Report" } }
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: { schema: { type: string, format: binary } }
+        "404": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+
 components:
   securitySchemes:
     session:
@@ -1044,5 +1114,93 @@ components:
         rows: { type: array, items: { $ref: "#/components/schemas/OverviewRow" } }
         counts: { type: object, additionalProperties: { type: integer } }
         warnings: { type: array, items: { $ref: "#/components/schemas/Warning" } }
+    ImportUpload:
+      type: object
+      required: [file]
+      properties:
+        file: { type: string, format: binary, description: The Field Dictionary workbook (.xlsx, at most 10 MB). }
+        plant: { type: string, description: Plant code. Default is the first plant in the file. }
+        logsheets: { type: string, description: "apply only: comma-separated logsheet codes. Empty = all." }
+    ImportRow:
+      type: object
+      required: [row, field_id, logsheet, form, label, status, message]
+      properties:
+        row: { type: integer, description: Excel row number }
+        field_id: { type: string }
+        logsheet: { type: string }
+        form: { type: string }
+        label: { type: string }
+        status: { type: string, enum: [ok, warning, error] }
+        message: { type: string }
+    ImportLogsheet:
+      type: object
+      required: [code, name, forms, fields, errors, exists, action, message]
+      properties:
+        code: { type: string }
+        name: { type: string }
+        forms: { type: integer }
+        fields: { type: integer }
+        errors: { type: integer }
+        exists: { type: boolean }
+        action: { type: string, enum: [create, add_to_draft, skip] }
+        message: { type: string }
+    ImportSummary:
+      type: object
+      required: [rows, ok, warnings, errors]
+      properties:
+        rows: { type: integer }
+        ok: { type: integer }
+        warnings: { type: integer }
+        errors: { type: integer }
+    ImportPreview:
+      type: object
+      required: [plant, plants, summary, logsheets, rows]
+      properties:
+        plant: { type: string }
+        plants: { type: array, items: { type: string } }
+        summary: { $ref: "#/components/schemas/ImportSummary" }
+        logsheets: { type: array, items: { $ref: "#/components/schemas/ImportLogsheet" } }
+        rows: { type: array, items: { $ref: "#/components/schemas/ImportRow" } }
+    ImportApplied:
+      type: object
+      required: [code, status, forms, fields, message, problems]
+      properties:
+        code: { type: string }
+        status: { type: string, enum: [created, updated, skipped] }
+        forms: { type: integer }
+        fields: { type: integer }
+        message: { type: string }
+        problems: { type: array, nullable: true, items: { type: string } }
+    ImportResult:
+      type: object
+      required: [plant, logsheets]
+      properties:
+        plant: { type: string }
+        logsheets: { type: array, items: { $ref: "#/components/schemas/ImportApplied" } }
+    ReportColumn:
+      type: object
+      required: [key, label, numeric]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        numeric: { type: boolean }
+    ReportChart:
+      type: object
+      required: [kind, x, y]
+      properties:
+        kind: { type: string, enum: [bar, line, pareto] }
+        x: { type: string }
+        y: { type: array, items: { type: string } }
+    Report:
+      type: object
+      required: [name, title, from, to, columns, rows]
+      properties:
+        name: { type: string }
+        title: { type: string }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        columns: { type: array, items: { $ref: "#/components/schemas/ReportColumn" } }
+        rows: { type: array, items: { type: object, additionalProperties: true } }
+        chart: { allOf: [{ $ref: "#/components/schemas/ReportChart" }], nullable: true }
 security:
   - session: []

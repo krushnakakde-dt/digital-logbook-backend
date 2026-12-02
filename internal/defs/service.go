@@ -596,6 +596,9 @@ func cleanField(in *FieldInput, layout string) *apperr.ValidationError {
 	if !engine.ValidFieldKey(in.Key) {
 		v.Add("key", "Start with a small letter; use small letters, digits or _ (not a reserved word).")
 	}
+	if !engine.ValidReportTag(in.ReportTag) {
+		v.Add("report_tag", "Unknown report tag.")
+	}
 	if in.Label == "" {
 		v.Add("label", "Enter a label.")
 	} else if len(in.Label) > 100 {

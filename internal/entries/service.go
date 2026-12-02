@@ -18,6 +18,7 @@ import (
 	"logsheet/internal/platform/apperr"
 	"logsheet/internal/platform/db"
 	"logsheet/internal/platform/middleware"
+	"logsheet/internal/reports"
 )
 
 // Small interfaces on the packages entries uses.
@@ -30,6 +31,11 @@ type (
 		Machines(ctx context.Context, p *middleware.Principal, f masters.Filter) ([]masters.Machine, error)
 		Shifts(ctx context.Context, p *middleware.Principal, f masters.Filter) ([]masters.Shift, error)
 	}
+	// Recorder copies tagged values into the report tables, inside the entry's transaction.
+	Recorder interface {
+		Record(ctx context.Context, tx pgx.Tx, src reports.Source) error
+		Clear(ctx context.Context, tx pgx.Tx, entryID int64) error
+	}
 	Passwords interface {
 		CheckPassword(ctx context.Context, userID int64, password string) (bool, error)
 	}
@@ -41,9 +47,13 @@ type Service struct {
 	loader    Loader
 	masters   Masters
 	passwords Passwords
+	recorder  Recorder // optional
 	tz        *time.Location
 	now       func() time.Time
 }
+
+// SetRecorder turns on the report tables: submit fills them, reopen and void clear them.
+func (s *Service) SetRecorder(r Recorder) { s.recorder = r }
 
 func NewService(pool *pgxpool.Pool, l Loader, m Masters, pw Passwords, tz *time.Location) *Service {
 	return &Service{pool: pool, loader: l, masters: m, passwords: pw, tz: tz, now: time.Now}
@@ -361,6 +371,15 @@ func (s *Service) Submit(ctx context.Context, p *middleware.Principal, id int64,
 		}
 		if err := s.repo.markSubmitted(ctx, tx, id, p.UserID); err != nil {
 			return err
+		}
+		if s.recorder != nil {
+			err := s.recorder.Record(ctx, tx, reports.Source{
+				EntryID: id, LogsheetID: e.LogsheetID, PlantID: e.PlantID, MachineID: e.MachineID, ShiftID: e.ShiftID,
+				Date: e.EntryDate, Operator: ec.Operator, Schema: lv.Schema, Data: data,
+			})
+			if err != nil {
+				return err
+			}
 		}
 		return s.repo.log(ctx, tx, id, "submit", p.UserID, changes, "")
 	})

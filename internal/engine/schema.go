@@ -150,3 +150,32 @@ func (f Form) rowPart() string {
 	}
 	return PartTable
 }
+
+// Report tags. A field with a tag is copied into the rpt_* tables when its entry is submitted.
+const (
+	TagProductionQty   = "production_qty"   // quantity produced (one report row per table row or header)
+	TagProductionSize  = "production_size"  // size of that production row (text or number)
+	TagProductionHours = "production_hours" // hours run for that production row
+	TagDowntimeHours   = "downtime_hours"   // hours lost (matrix row = reason; slots are added up)
+	TagDowntimeReason  = "downtime_reason"  // reason, for downtime in a table (a matrix row label is the reason)
+	TagScrapQty        = "scrap_qty"        // scrap weight
+	TagScrapType       = "scrap_type"       // scrap type; without it the label of the quantity field is the type
+	TagReading         = "reading"          // a process reading; checked against its min and max in trends
+)
+
+// ReportTags lists every report tag, in the order the designer shows them.
+var ReportTags = []string{TagProductionQty, TagProductionSize, TagProductionHours, TagDowntimeHours,
+	TagDowntimeReason, TagScrapQty, TagScrapType, TagReading}
+
+// ValidReportTag reports whether t is empty or a known tag.
+func ValidReportTag(t string) bool {
+	if t == "" {
+		return true
+	}
+	for _, x := range ReportTags {
+		if x == t {
+			return true
+		}
+	}
+	return false
+}

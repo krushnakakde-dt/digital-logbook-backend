@@ -90,6 +90,9 @@ func (s *Service) Reopen(ctx context.Context, p *middleware.Principal, id int64,
 		if err := s.repo.reopen(ctx, tx, id, reason, p.UserID); err != nil {
 			return err
 		}
+		if err := s.clearReports(ctx, tx, id); err != nil {
+			return err
+		}
 		return s.repo.log(ctx, tx, id, "reopen", p.UserID, []any{}, reason)
 	})
 	if err != nil {
@@ -116,10 +119,20 @@ func (s *Service) Void(ctx context.Context, p *middleware.Principal, id int64, i
 		if err := s.repo.void(ctx, tx, id, reason, p.UserID); err != nil {
 			return err
 		}
+		if err := s.clearReports(ctx, tx, id); err != nil {
+			return err
+		}
 		return s.repo.log(ctx, tx, id, "void", p.UserID, []any{}, reason)
 	})
 	if err != nil {
 		return EntryDetail{}, err
 	}
 	return s.Get(ctx, p, id)
+}
+
+func (s *Service) clearReports(ctx context.Context, tx pgx.Tx, id int64) error {
+	if s.recorder == nil {
+		return nil
+	}
+	return s.recorder.Clear(ctx, tx, id)
 }

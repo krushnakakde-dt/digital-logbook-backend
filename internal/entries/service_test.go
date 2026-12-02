@@ -79,7 +79,7 @@ func setup(t *testing.T) env {
 		{Key: "machine", Label: "Machine", Type: "lookup", MasterRef: "machines", AutoFill: "machine"},
 		{Key: "date", Label: "Date", Type: "date", AutoFill: "date"},
 		{Key: "operator", Label: "Operator", Type: "text", AutoFill: "operator"},
-		{Key: "speed", Label: "Line speed", Type: "number", Required: true, Min: ptr(0), Max: ptr(30)},
+		{Key: "speed", Label: "Line speed", Type: "number", Required: true, Min: ptr(0), Max: ptr(30), ReportTag: "reading"},
 		{Key: "sign", Label: "Operator sign", Type: "signature"},
 	} {
 		if _, err := ds.CreateField(ctx, admin, common.ID, f); err != nil {
@@ -90,7 +90,7 @@ func setup(t *testing.T) env {
 	for _, f := range []defs.FieldInput{
 		{Key: "from", Label: "From", Type: "time", Required: true},
 		{Key: "to", Label: "To", Type: "time", Required: true},
-		{Key: "hrs", Label: "Hours", Type: "duration", Formula: "duration(from, to)", ShowTotal: true},
+		{Key: "hrs", Label: "Hours", Type: "duration", Formula: "duration(from, to)", ShowTotal: true, ReportTag: "downtime_hours"},
 	} {
 		if _, err := ds.CreateField(ctx, admin, idle.ID, f); err != nil {
 			t.Fatalf("%s: %v", f.Key, err)

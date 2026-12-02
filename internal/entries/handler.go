@@ -1,6 +1,7 @@
 package entries
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
 
@@ -32,6 +33,7 @@ func (h *Handler) EntryRoutes() chi.Router {
 	r.Post("/open", h.open)
 	r.Get("/{id}", h.get)
 	r.Get("/{id}/log", h.log)
+	r.Get("/{id}/export", h.export)
 	r.Group(func(r chi.Router) {
 		r.Use(middleware.RequireRole("admin"))
 		r.Get("/", h.search)
@@ -263,4 +265,27 @@ func (h *Handler) overview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, out)
+}
+
+// export sends one entry as an Excel file. The same access rules as viewing it.
+func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
+	id, err := httpx.PathID(r, "id")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	d, err := h.svc.Get(r.Context(), principal(r), id)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	b, err := ExcelBytes(d)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	name := fmt.Sprintf("%s-%s-%s-S%s.xlsx", d.LogsheetCode, d.MachineCode, d.EntryDate, d.ShiftCode)
+	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
+	_, _ = w.Write(b)
 }

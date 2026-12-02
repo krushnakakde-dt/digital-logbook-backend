@@ -11,10 +11,12 @@ import (
 	"logsheet/internal/auth"
 	"logsheet/internal/defs"
 	"logsheet/internal/entries"
+	"logsheet/internal/importer"
 	"logsheet/internal/masters"
 	"logsheet/internal/platform/config"
 	"logsheet/internal/platform/httpx"
 	"logsheet/internal/platform/middleware"
+	"logsheet/internal/reports"
 	"logsheet/internal/users"
 )
 
@@ -23,7 +25,12 @@ func New(cfg config.Config, pool *pgxpool.Pool) http.Handler {
 	authSvc := auth.NewService(pool, cfg.SessionTTL)
 	mastersSvc := masters.NewService(pool)
 	defsSvc := defs.NewService(pool, mastersSvc)
-	entriesH := entries.NewHandler(entries.NewService(pool, defs.NewLoader(defsSvc), mastersSvc, authSvc, cfg.PlantTZ))
+	entriesSvc := entries.NewService(pool, defs.NewLoader(defsSvc), mastersSvc, authSvc, cfg.PlantTZ)
+	entriesSvc.SetRecorder(reports.Recorder{})
+	entriesH := entries.NewHandler(entriesSvc)
+	reportsH := reports.NewHandler(reports.NewService(pool, cfg.PlantTZ, cfg.PlantTZName))
+
+	importH := importer.NewHandler(importer.NewService(defsSvc, mastersSvc))
 
 	r := chi.NewRouter()
 	r.Use(middleware.Recover, middleware.Logger, middleware.CSRF, middleware.Session(authSvc))
@@ -39,6 +46,8 @@ func New(cfg config.Config, pool *pgxpool.Pool) http.Handler {
 		r.Mount("/fill", entriesH.FillRoutes())                              // login needed
 		r.Mount("/entries", entriesH.EntryRoutes())                          // login; fill: operator; search, reopen, void: admin
 		r.Mount("/overview", entriesH.OverviewRoutes())                      // admin only
+		r.Mount("/import", importH.Routes())                                 // admin only
+		r.Mount("/reports", reportsH.Routes())                               // admin only
 
 		r.NotFound(func(w http.ResponseWriter, r *http.Request) {
 			httpx.JSON(w, http.StatusNotFound, httpx.ErrorBody{Message: "No such API route."})
