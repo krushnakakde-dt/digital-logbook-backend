@@ -1,6 +1,6 @@
 # Logsheet backend. Run from backend/ or with `make -C backend <target>`.
 
-.PHONY: help db-init db-up db-down db-status db-psql run build test vet migrate migrate-status migrate-down seed create-admin
+.PHONY: help db-init db-up db-down db-status db-psql run build test vet migrate migrate-status migrate-down seed create-admin backfill-reports
 
 help:
 	@echo "db-init       create the app's own local PostgreSQL server (once)"
@@ -8,6 +8,7 @@ help:
 	@echo "migrate       run migrations up      (migrate-status, migrate-down)"
 	@echo "seed          run seed/*.sql"
 	@echo "create-admin  make an admin: make create-admin U=admin"
+	@echo "backfill-reports  fill report tables again from submitted entries"
 	@echo "run           start the API on :8081"
 	@echo "test          go test ./... (needs DATABASE_URL_TEST)"
 
@@ -28,3 +29,4 @@ seed:           ; go run ./cmd/api seed
 
 U ?= admin
 create-admin:   ; go run ./cmd/api create-admin $(U)
+backfill-reports: ; go run ./cmd/api backfill-reports

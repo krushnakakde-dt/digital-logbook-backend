@@ -4,6 +4,7 @@
 //	api migrate [up|down|status] run database migrations (default up)
 //	api seed                    run the SQL files in seed/ in name order
 //	api create-admin <username> make an admin user (asks for the password)
+//	api backfill-reports        fill the report tables again from all submitted entries
 package main
 
 import (
@@ -24,8 +25,12 @@ import (
 	"golang.org/x/term"
 
 	"logsheet/internal/auth"
+	"logsheet/internal/defs"
+	"logsheet/internal/engine"
+	"logsheet/internal/masters"
 	"logsheet/internal/platform/config"
 	"logsheet/internal/platform/db"
+	"logsheet/internal/reports"
 	"logsheet/internal/server"
 	"logsheet/migrations"
 )
@@ -43,7 +48,7 @@ func run(args []string) error {
 		cmd, args = args[0], args[1:]
 	}
 	if cmd == "help" || cmd == "-h" || cmd == "--help" {
-		fmt.Println("usage: api [serve | migrate [up|down|status] | seed | create-admin <username>]")
+		fmt.Println("usage: api [serve | migrate [up|down|status] | seed | create-admin <username> | backfill-reports]")
 		return nil
 	}
 
@@ -76,6 +81,17 @@ func run(args []string) error {
 		return db.Migrate(ctx, pool, migrations.FS, sub)
 	case "seed":
 		return seed(ctx, pool)
+	case "backfill-reports":
+		loader := defs.NewLoader(defs.NewService(pool, masters.NewService(pool)))
+		n, err := reports.Backfill(ctx, pool, func(ctx context.Context, id int64) (engine.Schema, error) {
+			lv, err := loader.Load(ctx, id)
+			return lv.Schema, err
+		})
+		if err != nil {
+			return err
+		}
+		fmt.Println("report tables filled from", n, "submitted entries")
+		return nil
 	case "create-admin":
 		if len(args) != 1 {
 			return errors.New("usage: api create-admin <username>")
